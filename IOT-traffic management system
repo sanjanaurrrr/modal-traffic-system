@@ -1,0 +1,207 @@
+import { useEffect, useState } from "react";
+import TrafficLight from "./TrafficLight";
+import "./styles.css";
+
+const LANES = ["North", "East", "South", "West"];
+
+const MIN_GREEN = 10;
+const MAX_GREEN = 45;
+
+export default function App() {
+  const [traffic, setTraffic] = useState({});
+  const [selectedLane, setSelectedLane] = useState("North");
+  const [signal, setSignal] = useState("red");
+
+  const [greenTime, setGreenTime] = useState(20);
+  const [processed, setProcessed] = useState(0);
+  const [waiting, setWaiting] = useState(0);
+
+  // Generate simulated IoT sensor data
+  const generateTraffic = () => {
+    const data = {};
+
+    LANES.forEach((lane) => {
+      const vehicles = Math.floor(Math.random() * 41);
+      const emergency = Math.random() < 0.08;
+
+      let congestion;
+
+      if (vehicles >= 30) {
+        congestion = "HIGH";
+      } else if (vehicles >= 15) {
+        congestion = "MEDIUM";
+      } else {
+        congestion = "LOW";
+      }
+
+      data[lane] = {
+        vehicles,
+        emergency,
+        congestion,
+      };
+    });
+
+    return data;
+  };
+
+  // Select lane based on traffic priority
+  const selectPriorityLane = (data) => {
+    return LANES.reduce((highest, lane) => {
+      const currentPriority = data[lane].emergency ? 1000 : data[lane].vehicles;
+
+      const highestPriority = data[highest].emergency
+        ? 1000
+        : data[highest].vehicles;
+
+      return currentPriority > highestPriority ? lane : highest;
+    }, LANES[0]);
+  };
+
+  // Calculate adaptive green time
+  const calculateGreenTime = (vehicles, emergency) => {
+    if (emergency) {
+      return MAX_GREEN;
+    }
+
+    const time =
+      MIN_GREEN + Math.floor((vehicles / 40) * (MAX_GREEN - MIN_GREEN));
+
+    return Math.min(time, MAX_GREEN);
+  };
+
+  // Run traffic simulation
+  useEffect(() => {
+    const updateTraffic = () => {
+      const data = generateTraffic();
+
+      setTraffic(data);
+
+      const priorityLane = selectPriorityLane(data);
+      setSelectedLane(priorityLane);
+
+      const selectedTraffic = data[priorityLane];
+
+      const green = calculateGreenTime(
+        selectedTraffic.vehicles,
+        selectedTraffic.emergency
+      );
+
+      setGreenTime(green);
+
+      // Estimate vehicles passing
+      const capacity = Math.max(5, Math.floor(green / 2));
+
+      const vehiclesProcessed = Math.min(selectedTraffic.vehicles, capacity);
+
+      const vehiclesWaiting = selectedTraffic.vehicles - vehiclesProcessed;
+
+      setProcessed(vehiclesProcessed);
+      setWaiting(vehiclesWaiting);
+
+      // Start green signal
+      setSignal("green");
+
+      // Yellow after green
+      setTimeout(() => {
+        setSignal("yellow");
+      }, green * 100);
+
+      // Red after yellow
+      setTimeout(() => {
+        setSignal("red");
+      }, green * 100 + 1000);
+    };
+
+    updateTraffic();
+
+    const interval = setInterval(updateTraffic, 6000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="wrapper">
+      <h1>🚦 SMARTFLOW AI</h1>
+
+      <h2>Adaptive Traffic Management System</h2>
+
+      <div className="traffic-container">
+        {/* Traffic Light */}
+        <TrafficLight
+          trafficStates={{
+            red: {
+              backgroundColor: "red",
+              duration: 4000,
+              next: "green",
+            },
+            yellow: {
+              backgroundColor: "yellow",
+              duration: 1000,
+              next: "red",
+            },
+            green: {
+              backgroundColor: "green",
+              duration: greenTime * 100,
+              next: "yellow",
+            },
+          }}
+          currentState={signal}
+        />
+
+        {/* AI Decision */}
+        <div className="decision">
+          <h2>🧠 AI Traffic Decision</h2>
+
+          <h3>Selected Lane: {selectedLane}</h3>
+
+          {traffic[selectedLane]?.emergency && (
+            <p className="emergency">🚑 EMERGENCY VEHICLE DETECTED!</p>
+          )}
+
+          <p>
+            ⏱️ Green Time: <strong>{greenTime} seconds</strong>
+          </p>
+
+          <p>
+            🚗 Vehicles Passed: <strong>{processed}</strong>
+          </p>
+
+          <p>
+            🚙 Vehicles Waiting: <strong>{waiting}</strong>
+          </p>
+        </div>
+      </div>
+
+      {/* Sensor Data */}
+
+      <div className="sensor-data">
+        <h2>📡 IoT Sensor Data</h2>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Lane</th>
+              <th>Vehicles</th>
+              <th>Emergency</th>
+              <th>Congestion</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {LANES.map((lane) => (
+              <tr key={lane}>
+                <td>{lane}</td>
+
+                <td>{traffic[lane]?.vehicles ?? 0}</td>
+
+                <td>{traffic[lane]?.emergency ? "🚑 YES" : "NO"}</td>
+
+                <td>{traffic[lane]?.congestion ?? "LOW"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
